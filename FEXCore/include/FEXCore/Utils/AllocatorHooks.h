@@ -115,8 +115,8 @@ using DONTNEED_Hook = void (*)(void*, size_t);
 
 FEX_DEFAULT_VISIBILITY extern MMAP_Hook mmap;
 FEX_DEFAULT_VISIBILITY extern MUNMAP_Hook munmap;
-// Told before VirtualDontNeed replaces pages, so an embedder that maps this memory elsewhere (a hypervisor guest)
-// can drop its view of the old pages.
+// Told after VirtualDontNeed has replaced pages, so an embedder that maps this memory elsewhere (a hypervisor guest)
+// can drop its view of the old pages. Told before, another thread could map the old pages again in between.
 FEX_DEFAULT_VISIBILITY extern DONTNEED_Hook dontneed;
 FEX_DEFAULT_VISIBILITY extern void VirtualName(const char* Name, void* Ptr, size_t Size);
 
@@ -186,10 +186,10 @@ inline void VirtualDontNeed(void* Ptr, size_t Size, bool Recommit = true) {
   // caller in place (__builtin_memset avoids pulling <string.h> into this widely-included header).
   const uintptr_t Addr = reinterpret_cast<uintptr_t>(Ptr);
   if ((Addr & (FEXCore::Utils::FEX_HOST_PAGE_SIZE - 1)) == 0 && (Size & (FEXCore::Utils::FEX_HOST_PAGE_SIZE - 1)) == 0) {
+    ::mmap(Ptr, Size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (dontneed) {
       dontneed(Ptr, Size);
     }
-    ::mmap(Ptr, Size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   } else {
     __builtin_memset(Ptr, 0, Size);
   }
